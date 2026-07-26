@@ -3,13 +3,34 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: UniPulse - Student Mental Health Monitoring & Early Intervention System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: Auth
+    description: Browser and mobile authentication endpoints.
+  - name: users
+    description: User profile management
+  - name: assessments
+    description: Assessment questions and submissions
+  - name: risk
+    description: Risk score management
+  - name: appointments
+    description: Appointment scheduling and management
+  - name: messages
+    description: Anonymous and direct messaging
+  - name: notifications
+    description: Notification management
+  - name: students
+    description: Student management for psychologists and admins
+  - name: dashboard
+    description: Dashboard summary and analytics
+  - name: admin
+    description: Admin analytics endpoints
+
 paths:
   /healthz:
     get:
@@ -24,7 +45,896 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  /auth/user:
+    get:
+      tags: [Auth]
+      operationId: getCurrentAuthUser
+      summary: Get the currently authenticated user
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+      responses:
+        '200':
+          description: Auth status resolved successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AuthUserEnvelope'
+
+  /login:
+    get:
+      tags: [Auth]
+      operationId: beginBrowserLogin
+      summary: Start the browser OIDC login flow
+      parameters:
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect to the OIDC authorization endpoint.
+
+  /callback:
+    get:
+      tags: [Auth]
+      operationId: handleBrowserLoginCallback
+      summary: Complete the browser OIDC login flow
+      parameters:
+        - name: code
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: state
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: iss
+          in: query
+          required: false
+          schema:
+            type: string
+      responses:
+        '302':
+          description: Redirect on success or failure.
+
+  /logout:
+    get:
+      tags: [Auth]
+      operationId: logoutBrowserSession
+      summary: Clear the session and begin OIDC logout
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+        - $ref: '#/components/parameters/SessionCookie'
+        - name: returnTo
+          in: query
+          required: false
+          schema:
+            type: string
+            default: /
+      responses:
+        '302':
+          description: Redirect to OIDC provider logout URL.
+
+  /mobile-auth/token-exchange:
+    post:
+      tags: [Auth]
+      operationId: exchangeMobileAuthorizationCode
+      summary: Exchange a mobile OIDC code for a session token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MobileTokenExchangeRequest'
+      responses:
+        '200':
+          description: Session created successfully.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MobileTokenExchangeSuccess'
+        '400':
+          description: Missing or invalid required fields.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Token did not contain usable claims.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '500':
+          description: Token exchange failed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /mobile-auth/logout:
+    post:
+      tags: [Auth]
+      operationId: logoutMobileSession
+      summary: Delete a mobile session token
+      parameters:
+        - $ref: '#/components/parameters/AuthorizationSessionHeader'
+      responses:
+        '200':
+          description: Logout processed.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  # ── Users ──────────────────────────────────────────────────────────────────
+
+  /users/me:
+    get:
+      tags: [users]
+      operationId: getMyProfile
+      summary: Get the current user's full profile
+      responses:
+        '200':
+          description: User profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+    patch:
+      tags: [users]
+      operationId: updateMyProfile
+      summary: Update current user's profile
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserProfileUpdate'
+      responses:
+        '200':
+          description: Updated profile
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # ── Assessments ───────────────────────────────────────────────────────────
+
+  /assessments/questions:
+    get:
+      tags: [assessments]
+      operationId: getAssessmentQuestions
+      summary: Get all assessment questions grouped by category
+      responses:
+        '200':
+          description: List of questions
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssessmentQuestion'
+
+  /assessments/submit:
+    post:
+      tags: [assessments]
+      operationId: submitAssessment
+      summary: Submit an assessment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AssessmentSubmission'
+      responses:
+        '201':
+          description: Assessment submitted, risk score calculated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentResult'
+        '400':
+          description: Invalid submission
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /assessments/my:
+    get:
+      tags: [assessments]
+      operationId: getMyAssessments
+      summary: Get current user's assessment history
+      responses:
+        '200':
+          description: Assessment history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AssessmentSummary'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /assessments/{assessmentId}:
+    get:
+      tags: [assessments]
+      operationId: getAssessmentById
+      summary: Get a specific assessment with full responses
+      parameters:
+        - name: assessmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Assessment detail
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentDetail'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /assessments/due:
+    get:
+      tags: [assessments]
+      operationId: getAssessmentDueStatus
+      summary: Check if a student has a pending assessment due
+      responses:
+        '200':
+          description: Due status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssessmentDueStatus'
+
+  # ── Risk Scores ───────────────────────────────────────────────────────────
+
+  /risk/my:
+    get:
+      tags: [risk]
+      operationId: getMyRiskHistory
+      summary: Get current student's risk score history
+      responses:
+        '200':
+          description: Risk score history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RiskScore'
+
+  /risk/students:
+    get:
+      tags: [risk]
+      operationId: getHighRiskStudents
+      summary: Get all students with moderate or high risk (psychologist/admin)
+      parameters:
+        - name: level
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [green, yellow, orange, red]
+      responses:
+        '200':
+          description: High-risk student list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentRiskProfile'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /risk/students/{studentId}:
+    get:
+      tags: [risk]
+      operationId: getStudentRiskHistory
+      summary: Get a specific student's risk score history (psychologist/admin)
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Student risk history
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/RiskScore'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # ── Appointments ──────────────────────────────────────────────────────────
+
+  /appointments:
+    get:
+      tags: [appointments]
+      operationId: getMyAppointments
+      summary: Get current user's appointments
+      responses:
+        '200':
+          description: List of appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Appointment'
+    post:
+      tags: [appointments]
+      operationId: requestAppointment
+      summary: Request a counseling appointment
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentRequest'
+      responses:
+        '201':
+          description: Appointment requested
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '400':
+          description: Invalid request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /appointments/{appointmentId}/status:
+    patch:
+      tags: [appointments]
+      operationId: updateAppointmentStatus
+      summary: Update appointment status (psychologist/admin)
+      parameters:
+        - name: appointmentId
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AppointmentStatusUpdate'
+      responses:
+        '200':
+          description: Updated appointment
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Appointment'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /appointments/all:
+    get:
+      tags: [appointments]
+      operationId: getAllAppointments
+      summary: Get all appointments (psychologist/admin)
+      parameters:
+        - name: status
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [pending, confirmed, completed, cancelled]
+      responses:
+        '200':
+          description: All appointments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/AppointmentWithStudent'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # ── Messages ──────────────────────────────────────────────────────────────
+
+  /messages/conversations:
+    get:
+      tags: [messages]
+      operationId: getConversations
+      summary: Get all conversations for current user
+      responses:
+        '200':
+          description: List of conversations
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Conversation'
+
+  /messages/conversations/{conversationId}:
+    get:
+      tags: [messages]
+      operationId: getConversationMessages
+      summary: Get messages in a conversation
+      parameters:
+        - name: conversationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Messages in conversation
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+        '404':
+          description: Conversation not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /messages/send:
+    post:
+      tags: [messages]
+      operationId: sendMessage
+      summary: Send a message (supports anonymous mode)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MessageSend'
+      responses:
+        '201':
+          description: Message sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          description: Invalid message
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /messages/start-anonymous:
+    post:
+      tags: [messages]
+      operationId: startAnonymousChat
+      summary: Start an anonymous chat session with the psychologist
+      responses:
+        '201':
+          description: Anonymous conversation created
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # ── Notifications ─────────────────────────────────────────────────────────
+
+  /notifications:
+    get:
+      tags: [notifications]
+      operationId: getMyNotifications
+      summary: Get current user's notifications
+      responses:
+        '200':
+          description: Notifications list
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Notification'
+
+  /notifications/{notificationId}/read:
+    patch:
+      tags: [notifications]
+      operationId: markNotificationRead
+      summary: Mark a notification as read
+      parameters:
+        - name: notificationId
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        '200':
+          description: Notification marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Notification'
+        '404':
+          description: Notification not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /notifications/read-all:
+    patch:
+      tags: [notifications]
+      operationId: markAllNotificationsRead
+      summary: Mark all notifications as read
+      responses:
+        '200':
+          description: All notifications marked as read
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LogoutSuccess'
+
+  # ── Students ──────────────────────────────────────────────────────────────
+
+  /students:
+    get:
+      tags: [students]
+      operationId: getAllStudents
+      summary: Get all students (psychologist/admin)
+      parameters:
+        - name: department
+          in: query
+          required: false
+          schema:
+            type: string
+        - name: riskLevel
+          in: query
+          required: false
+          schema:
+            type: string
+            enum: [green, yellow, orange, red]
+      responses:
+        '200':
+          description: All students
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/StudentRiskProfile'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /students/{studentId}:
+    get:
+      tags: [students]
+      operationId: getStudentProfile
+      summary: Get a student's full profile (psychologist/admin)
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Student profile with risk data
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentDetail'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Student not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /students/{studentId}/assign-monitoring:
+    post:
+      tags: [students]
+      operationId: assignStudentMonitoring
+      summary: Assign increased monitoring frequency to a student (psychologist)
+      parameters:
+        - name: studentId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/MonitoringAssignment'
+      responses:
+        '200':
+          description: Monitoring assigned
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentDetail'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: Not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  # ── Dashboard ─────────────────────────────────────────────────────────────
+
+  /dashboard/student-summary:
+    get:
+      tags: [dashboard]
+      operationId: getStudentDashboardSummary
+      summary: Get student dashboard summary (current score, trend, streak, next assessment)
+      responses:
+        '200':
+          description: Student dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/StudentDashboardSummary'
+        '401':
+          description: Not authenticated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /dashboard/psychologist-summary:
+    get:
+      tags: [dashboard]
+      operationId: getPsychologistDashboardSummary
+      summary: Get psychologist dashboard summary (caseload, alerts, trends)
+      responses:
+        '200':
+          description: Psychologist dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PsychologistDashboardSummary'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /dashboard/wellness-trend:
+    get:
+      tags: [dashboard]
+      operationId: getWellnessTrend
+      summary: Get wellness score trend over time for the current student
+      parameters:
+        - name: months
+          in: query
+          required: false
+          schema:
+            type: integer
+            default: 6
+      responses:
+        '200':
+          description: Wellness trend data points
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/WellnessTrendPoint'
+
+  /dashboard/subcategory-breakdown:
+    get:
+      tags: [dashboard]
+      operationId: getSubcategoryBreakdown
+      summary: Get the latest sub-score breakdown (mood, stress, sleep, social, academic)
+      responses:
+        '200':
+          description: Subcategory breakdown
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SubcategoryBreakdown'
+
+  # ── Admin Analytics ───────────────────────────────────────────────────────
+
+  /admin/analytics/heatmap:
+    get:
+      tags: [admin]
+      operationId: getCampusHeatmap
+      summary: Get aggregated campus stress heatmap by department (admin)
+      responses:
+        '200':
+          description: Campus heatmap data
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/DepartmentHeatmapEntry'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /admin/analytics/overview:
+    get:
+      tags: [admin]
+      operationId: getAdminOverview
+      summary: Get system-wide analytics overview (admin/psychologist)
+      responses:
+        '200':
+          description: System overview statistics
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AdminOverview'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
+  /admin/users/{userId}/role:
+    patch:
+      tags: [admin]
+      operationId: updateUserRole
+      summary: Update a user's role (admin only)
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserRoleUpdate'
+      responses:
+        '200':
+          description: Role updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserProfile'
+        '403':
+          description: Forbidden
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+        '404':
+          description: User not found
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorEnvelope'
+
 components:
+  parameters:
+    AuthorizationSessionHeader:
+      name: Authorization
+      in: header
+      required: false
+      description: Opaque session token — `Bearer <sid>`.
+      schema:
+        type: string
+    SessionCookie:
+      name: sid
+      in: cookie
+      required: false
+      description: Browser session cookie.
+      schema:
+        type: string
+
   schemas:
     HealthStatus:
       type: object
@@ -34,3 +944,626 @@ components:
       required:
         - status
 
+    # ── Auth ──────────────────────────────────────────────────────────────
+    AuthUser:
+      type: object
+      required: [id, email, firstName, lastName, profileImageUrl]
+      properties:
+        id:
+          type: string
+        email:
+          type: ["string", "null"]
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        profileImageUrl:
+          type: ["string", "null"]
+    AuthUserEnvelope:
+      type: object
+      required: [user]
+      properties:
+        user:
+          oneOf:
+            - $ref: '#/components/schemas/AuthUser'
+            - type: "null"
+    MobileTokenExchangeRequest:
+      type: object
+      required: [code, code_verifier, redirect_uri, state]
+      properties:
+        code:
+          type: string
+          minLength: 1
+        code_verifier:
+          type: string
+          minLength: 1
+        redirect_uri:
+          type: string
+          minLength: 1
+        state:
+          type: string
+          minLength: 1
+        nonce:
+          type: string
+          minLength: 1
+    MobileTokenExchangeSuccess:
+      type: object
+      required: [token]
+      properties:
+        token:
+          type: string
+    LogoutSuccess:
+      type: object
+      required: [success]
+      properties:
+        success:
+          type: boolean
+    ErrorEnvelope:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: string
+
+    # ── Users ──────────────────────────────────────────────────────────────
+    UserProfile:
+      type: object
+      required: [id, email, role, createdAt]
+      properties:
+        id:
+          type: string
+        email:
+          type: ["string", "null"]
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        profileImageUrl:
+          type: ["string", "null"]
+        role:
+          type: string
+          enum: [student, psychologist, faculty, admin]
+        department:
+          type: ["string", "null"]
+        studentId:
+          type: ["string", "null"]
+        phone:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+          format: date-time
+    UserProfileUpdate:
+      type: object
+      properties:
+        firstName:
+          type: string
+        lastName:
+          type: string
+        department:
+          type: string
+        phone:
+          type: string
+    UserRoleUpdate:
+      type: object
+      required: [role]
+      properties:
+        role:
+          type: string
+          enum: [student, psychologist, faculty, admin]
+
+    # ── Assessments ────────────────────────────────────────────────────────
+    AssessmentQuestion:
+      type: object
+      required: [id, text, category, weight, responseOptions]
+      properties:
+        id:
+          type: integer
+        text:
+          type: string
+        category:
+          type: string
+          enum: [mood, stress, sleep, social, academic]
+        weight:
+          type: number
+        responseOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/ResponseOption'
+
+    ResponseOption:
+      type: object
+      required: [value, label]
+      properties:
+        value:
+          type: integer
+        label:
+          type: string
+
+    AssessmentSubmission:
+      type: object
+      required: [answers, type]
+      properties:
+        type:
+          type: string
+          enum: [monthly, weekly, daily]
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentAnswer'
+
+    AssessmentAnswer:
+      type: object
+      required: [questionId, value]
+      properties:
+        questionId:
+          type: integer
+        value:
+          type: integer
+
+    AssessmentResult:
+      type: object
+      required: [assessmentId, riskLevel, riskScore, breakdown]
+      properties:
+        assessmentId:
+          type: integer
+        riskLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+        riskScore:
+          type: number
+        breakdown:
+          $ref: '#/components/schemas/SubcategoryBreakdown'
+        recommendations:
+          type: array
+          items:
+            type: string
+        behaviorAlert:
+          type: ["boolean", "null"]
+
+    AssessmentSummary:
+      type: object
+      required: [id, type, riskLevel, riskScore, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [monthly, weekly, daily]
+        riskLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+        riskScore:
+          type: number
+        createdAt:
+          type: string
+          format: date-time
+
+    AssessmentDetail:
+      type: object
+      required: [id, type, riskLevel, riskScore, breakdown, answers, createdAt]
+      properties:
+        id:
+          type: integer
+        type:
+          type: string
+          enum: [monthly, weekly, daily]
+        riskLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+        riskScore:
+          type: number
+        breakdown:
+          $ref: '#/components/schemas/SubcategoryBreakdown'
+        answers:
+          type: array
+          items:
+            $ref: '#/components/schemas/AssessmentAnswer'
+        createdAt:
+          type: string
+          format: date-time
+
+    AssessmentDueStatus:
+      type: object
+      required: [isDue, type, daysUntilDue]
+      properties:
+        isDue:
+          type: boolean
+        type:
+          type: ["string", "null"]
+          enum: [monthly, weekly, daily, null]
+        daysUntilDue:
+          type: ["integer", "null"]
+        nextDueDate:
+          type: ["string", "null"]
+          format: date-time
+
+    # ── Risk ───────────────────────────────────────────────────────────────
+    RiskScore:
+      type: object
+      required: [id, studentId, assessmentId, score, level, breakdown, createdAt]
+      properties:
+        id:
+          type: integer
+        studentId:
+          type: string
+        assessmentId:
+          type: integer
+        score:
+          type: number
+        level:
+          type: string
+          enum: [green, yellow, orange, red]
+        breakdown:
+          $ref: '#/components/schemas/SubcategoryBreakdown'
+        behaviorAlert:
+          type: ["boolean", "null"]
+        createdAt:
+          type: string
+          format: date-time
+
+    StudentRiskProfile:
+      type: object
+      required: [id, firstName, lastName, email, department, latestRiskLevel, latestRiskScore, lastAssessmentDate]
+      properties:
+        id:
+          type: string
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        department:
+          type: ["string", "null"]
+        latestRiskLevel:
+          type: ["string", "null"]
+          enum: [green, yellow, orange, red, null]
+        latestRiskScore:
+          type: ["number", "null"]
+        lastAssessmentDate:
+          type: ["string", "null"]
+          format: date-time
+        trend:
+          type: ["string", "null"]
+          enum: [improving, stable, declining, null]
+        profileImageUrl:
+          type: ["string", "null"]
+
+    StudentDetail:
+      type: object
+      required: [id, firstName, lastName, email, department, role, riskHistory, monitoringFrequency, createdAt]
+      properties:
+        id:
+          type: string
+        firstName:
+          type: ["string", "null"]
+        lastName:
+          type: ["string", "null"]
+        email:
+          type: ["string", "null"]
+        department:
+          type: ["string", "null"]
+        role:
+          type: string
+        profileImageUrl:
+          type: ["string", "null"]
+        riskHistory:
+          type: array
+          items:
+            $ref: '#/components/schemas/RiskScore'
+        monitoringFrequency:
+          type: string
+          enum: [monthly, weekly, daily]
+        createdAt:
+          type: string
+          format: date-time
+
+    MonitoringAssignment:
+      type: object
+      required: [frequency]
+      properties:
+        frequency:
+          type: string
+          enum: [monthly, weekly, daily]
+        notes:
+          type: string
+
+    # ── Appointments ────────────────────────────────────────────────────────
+    Appointment:
+      type: object
+      required: [id, studentId, status, isAnonymous, requestedAt, createdAt]
+      properties:
+        id:
+          type: integer
+        studentId:
+          type: string
+        psychologistId:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled]
+        isAnonymous:
+          type: boolean
+        notes:
+          type: ["string", "null"]
+        reason:
+          type: ["string", "null"]
+        scheduledAt:
+          type: ["string", "null"]
+          format: date-time
+        requestedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    AppointmentWithStudent:
+      type: object
+      required: [id, status, isAnonymous, requestedAt, createdAt]
+      properties:
+        id:
+          type: integer
+        studentId:
+          type: ["string", "null"]
+        studentName:
+          type: ["string", "null"]
+        studentDepartment:
+          type: ["string", "null"]
+        studentRiskLevel:
+          type: ["string", "null"]
+          enum: [green, yellow, orange, red, null]
+        psychologistId:
+          type: ["string", "null"]
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled]
+        isAnonymous:
+          type: boolean
+        notes:
+          type: ["string", "null"]
+        reason:
+          type: ["string", "null"]
+        scheduledAt:
+          type: ["string", "null"]
+          format: date-time
+        requestedAt:
+          type: string
+          format: date-time
+        createdAt:
+          type: string
+          format: date-time
+
+    AppointmentRequest:
+      type: object
+      required: [reason]
+      properties:
+        reason:
+          type: string
+        isAnonymous:
+          type: boolean
+          default: false
+        preferredDate:
+          type: string
+
+    AppointmentStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, confirmed, completed, cancelled]
+        scheduledAt:
+          type: string
+        notes:
+          type: string
+
+    # ── Messages ───────────────────────────────────────────────────────────
+    Conversation:
+      type: object
+      required: [id, isAnonymous, createdAt, lastMessageAt]
+      properties:
+        id:
+          type: integer
+        isAnonymous:
+          type: boolean
+        participantName:
+          type: ["string", "null"]
+        participantRole:
+          type: ["string", "null"]
+        lastMessage:
+          type: ["string", "null"]
+        lastMessageAt:
+          type: string
+          format: date-time
+        unreadCount:
+          type: integer
+        createdAt:
+          type: string
+          format: date-time
+
+    Message:
+      type: object
+      required: [id, conversationId, content, isFromMe, isAnonymous, createdAt]
+      properties:
+        id:
+          type: integer
+        conversationId:
+          type: integer
+        content:
+          type: string
+        isFromMe:
+          type: boolean
+        senderName:
+          type: ["string", "null"]
+        isAnonymous:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    MessageSend:
+      type: object
+      required: [conversationId, content]
+      properties:
+        conversationId:
+          type: integer
+        content:
+          type: string
+          minLength: 1
+
+    # ── Notifications ──────────────────────────────────────────────────────
+    Notification:
+      type: object
+      required: [id, title, message, type, isRead, createdAt]
+      properties:
+        id:
+          type: integer
+        title:
+          type: string
+        message:
+          type: string
+        type:
+          type: string
+          enum: [assessment_reminder, appointment_reminder, risk_alert, system, message]
+        isRead:
+          type: boolean
+        createdAt:
+          type: string
+          format: date-time
+
+    # ── Dashboard ──────────────────────────────────────────────────────────
+    StudentDashboardSummary:
+      type: object
+      required: [currentRiskLevel, currentRiskScore, assessmentStreak, totalAssessments, nextAssessmentDue]
+      properties:
+        currentRiskLevel:
+          type: ["string", "null"]
+          enum: [green, yellow, orange, red, null]
+        currentRiskScore:
+          type: ["number", "null"]
+        assessmentStreak:
+          type: integer
+        totalAssessments:
+          type: integer
+        nextAssessmentDue:
+          type: ["string", "null"]
+          format: date-time
+        lastBreakdown:
+          oneOf:
+            - $ref: '#/components/schemas/SubcategoryBreakdown'
+            - type: "null"
+        recentRecommendations:
+          type: array
+          items:
+            type: string
+        pendingAppointments:
+          type: integer
+        unreadMessages:
+          type: integer
+
+    PsychologistDashboardSummary:
+      type: object
+      required: [totalStudents, redRiskCount, orangeRiskCount, yellowRiskCount, greenRiskCount, pendingAppointments, behaviorAlerts, recentlyFlagged]
+      properties:
+        totalStudents:
+          type: integer
+        redRiskCount:
+          type: integer
+        orangeRiskCount:
+          type: integer
+        yellowRiskCount:
+          type: integer
+        greenRiskCount:
+          type: integer
+        pendingAppointments:
+          type: integer
+        behaviorAlerts:
+          type: integer
+        recentlyFlagged:
+          type: array
+          items:
+            $ref: '#/components/schemas/StudentRiskProfile'
+        unreadMessages:
+          type: integer
+
+    WellnessTrendPoint:
+      type: object
+      required: [date, score, riskLevel]
+      properties:
+        date:
+          type: string
+        score:
+          type: number
+        riskLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+
+    SubcategoryBreakdown:
+      type: object
+      required: [mood, stress, sleep, social, academic]
+      properties:
+        mood:
+          type: number
+        stress:
+          type: number
+        sleep:
+          type: number
+        social:
+          type: number
+        academic:
+          type: number
+
+    # ── Admin ──────────────────────────────────────────────────────────────
+    DepartmentHeatmapEntry:
+      type: object
+      required: [department, averageRiskScore, riskLevel, studentCount]
+      properties:
+        department:
+          type: string
+        averageRiskScore:
+          type: number
+        riskLevel:
+          type: string
+          enum: [green, yellow, orange, red]
+        studentCount:
+          type: integer
+        redCount:
+          type: integer
+        orangeCount:
+          type: integer
+        yellowCount:
+          type: integer
+        greenCount:
+          type: integer
+
+    AdminOverview:
+      type: object
+      required: [totalUsers, totalStudents, totalAssessments, completionRate, averageWellnessScore, riskDistribution]
+      properties:
+        totalUsers:
+          type: integer
+        totalStudents:
+          type: integer
+        totalAssessments:
+          type: integer
+        completionRate:
+          type: number
+        averageWellnessScore:
+          type: number
+        riskDistribution:
+          type: object
+          required: [green, yellow, orange, red]
+          properties:
+            green:
+              type: integer
+            yellow:
+              type: integer
+            orange:
+              type: integer
+            red:
+              type: integer
+        assessmentsThisMonth:
+          type: integer
+        newStudentsThisMonth:
+          type: integer

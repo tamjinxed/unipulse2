@@ -1,0 +1,27 @@
+kind = "web"
+previewPath = "/"
+title = "UniPulse"
+version = "1.0.0"
+id = "artifacts/unipulse"
+router = "path"
+
+[[services]]
+name = "web"
+paths = [ "/" ]
+localPort = 18083
+
+[services.development]
+run = "pnpm --filter @workspace/unipulse run dev"
+
+[services.production]
+build = [ "pnpm", "--filter", "@workspace/unipulse", "run", "build" ]
+serve = "static"
+publicDir = "artifacts/unipulse/dist/public"
+
+[[services.production.rewrites]]
+from = "/*"
+to = "/index.html"
+
+[services.env]
+PORT = "18083"
+BASE_PATH = "/"
